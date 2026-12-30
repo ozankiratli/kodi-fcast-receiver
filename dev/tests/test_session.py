@@ -4,6 +4,7 @@ import json
 import random
 import socket
 import struct
+import threading
 import unittest
 from unittest import mock
 
@@ -377,6 +378,47 @@ class TestMessageFromJson(unittest.TestCase):
     def test_non_object_body_is_rejected(self):
         with self.assertRaises(ValueError):
             message_from_json(PlayMessage, b"[1, 2, 3]")
+
+
+class ConcurrentSendTest(unittest.TestCase):
+    """The reading thread flushes while player threads send on the same session."""
+
+    def test_flush_and_send_from_two_threads(self):
+        harness = SessionHarness()
+        session, sender = harness.session, harness.sender_sock
+        errors, received, done = [], bytearray(), threading.Event()
+
+        def drain():
+            while chunk := sender.recv(65536):
+                received.extend(chunk)
+
+        def flush():
+            try:
+                while not done.is_set():
+                    session.flush()
+            except Exception as e:
+                errors.append(e)
+
+        threads = [threading.Thread(target=drain), threading.Thread(target=flush)]
+        for thread in threads:
+            thread.start()
+        count = 5000
+        try:
+            for _ in range(count):
+                session.sendOpCode(OpCode.PONG)
+        except Exception as e:
+            errors.append(e)
+        done.set()
+        threads[1].join()
+        while session.outbox and not errors:
+            session.flush()
+        session.close()
+        threads[0].join()
+        sender.close()
+
+        self.assertEqual(errors, [])
+        pongs = [op for op, _ in decode_packets(bytes(received)) if op == OpCode.PONG]
+        self.assertEqual(len(pongs), count)
 
 
 if __name__ == "__main__":

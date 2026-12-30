@@ -19,8 +19,8 @@ When a stub and the real Kodi disagree, the stub is wrong. Fixing it is part of 
 
 ## What is covered
 
-- `test_session.py` -- the wire protocol: framing across arbitrary read boundaries, unknown opcodes and fields, version negotiation.
-- `test_connection.py` -- a sender that stops being there: partial sends, the stall clock, keepalive, whose stream is whose, and the read loop letting go.
+- `test_session.py` -- the wire protocol: framing across arbitrary read boundaries, unknown opcodes and fields, version negotiation, and sends from several threads at once on one session.
+- `test_connection.py` -- a sender that stops being there: partial sends, the stall clock, keepalive, whose stream is whose, and the read loop letting go, including when something it calls fails unexpectedly.
 - `test_play.py` -- classifying a play request, and the HTTP headers that go with it.
 - `test_player.py` -- start position, ownership of playback, and what senders are told when media ends.
 - `test_playlist.py` -- queues a sender hands over, and walking them.

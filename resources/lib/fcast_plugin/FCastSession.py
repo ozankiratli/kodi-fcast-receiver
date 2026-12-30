@@ -3,6 +3,7 @@ import inspect
 import json
 import socket
 import struct
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -128,6 +129,14 @@ class FCastSession:
         self.client = client
         self.peer = peer
         self.outbox = bytearray()
+        # Guards outbox and the writes that drain it. The thread reading the
+        # connection flushes while other threads send on the same session --
+        # the player's poll and callbacks, and handlers on other connections
+        # broadcasting -- and a bytearray cannot be resized while another
+        # thread's send() is still reading it. Unguarded, two flushes at once
+        # can also send the same bytes twice. Reentrant because flush() can
+        # end in close().
+        self.send_lock = threading.RLock()
         self.last_progress_at = time.time()
         self.state = SessionState.WAITING_FOR_LENGTH
         self.sent_initial = False
@@ -140,15 +149,16 @@ class FCastSession:
 
 
     def close(self):
-        if self.client:
-            try:
-                self.client.close()
-            except OSError:
-                # Already gone. Nothing here is worth failing a teardown for.
-                pass
-        self.client = None
-        self.outbox = bytearray()
-        self.state = SessionState.DISCONNECTED
+        with self.send_lock:
+            if self.client:
+                try:
+                    self.client.close()
+                except OSError:
+                    # Already gone. Nothing here is worth failing a teardown for.
+                    pass
+            self.client = None
+            self.outbox = bytearray()
+            self.state = SessionState.DISCONNECTED
 
     @property
     def is_connected(self) -> bool:
@@ -221,12 +231,13 @@ class FCastSession:
         # The length covers the opcode byte as well as the body.
         packet = struct.pack("<IB", len(body) + 1, opcode.value) + body
 
-        if not self.outbox:
-            # Output starts waiting now, so the stall clock runs from here
-            # rather than from whenever this session last had something to say.
-            self.last_progress_at = time.time()
-        self.outbox += packet
-        self.flush()
+        with self.send_lock:
+            if not self.outbox:
+                # Output starts waiting now, so the stall clock runs from here
+                # rather than from whenever this session last had something to say.
+                self.last_progress_at = time.time()
+            self.outbox += packet
+            self.flush()
 
     def flush(self) -> None:
         """Write as much of the pending output as the socket will accept.
@@ -245,28 +256,29 @@ class FCastSession:
         this peer still there", on platforms where the socket itself will not
         say so for hours.
         """
-        if not self.client or not self.outbox:
-            return
+        with self.send_lock:
+            if not self.client or not self.outbox:
+                return
 
-        try:
-            while self.outbox:
-                sent = self.client.send(self.outbox)
-                if not sent:
-                    break
-                del self.outbox[:sent]
-                self.last_progress_at = time.time()
-        except (BlockingIOError, InterruptedError):
-            # The socket will take no more for now. What is left goes out on a
-            # later call; this is not an error and must not end the session.
-            pass
-        except OSError as e:
-            self.disconnect(f"send failed: {e}")
-            return
+            try:
+                while self.outbox:
+                    sent = self.client.send(self.outbox)
+                    if not sent:
+                        break
+                    del self.outbox[:sent]
+                    self.last_progress_at = time.time()
+            except (BlockingIOError, InterruptedError):
+                # The socket will take no more for now. What is left goes out on a
+                # later call; this is not an error and must not end the session.
+                pass
+            except OSError as e:
+                self.disconnect(f"send failed: {e}")
+                return
 
-        if self.outbox and time.time() - self.last_progress_at > SEND_STALL_TIMEOUT:
-            self.disconnect(
-                f"{len(self.outbox)} bytes unsent for "
-                f"{SEND_STALL_TIMEOUT:.0f}s, peer is not reading")
+            if self.outbox and time.time() - self.last_progress_at > SEND_STALL_TIMEOUT:
+                self.disconnect(
+                    f"{len(self.outbox)} bytes unsent for "
+                    f"{SEND_STALL_TIMEOUT:.0f}s, peer is not reading")
 
     def process_bytes(self, received_bytes: bytes):
         if not received_bytes or len(received_bytes) <= 0:

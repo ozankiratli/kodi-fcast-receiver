@@ -492,6 +492,31 @@ class TestTheHandlerLettingGo(SenderLossTestCase):
         self.assertEqual(main.sessions, [])
         self.assertTrue(conn.closed)
 
+    def test_an_error_nothing_expected_still_lets_the_sender_go(self):
+        # The read loop's own handlers cover recv() and what it hands on, not
+        # the flush after it. A BufferError out of that flush once ended the
+        # thread with the socket still open: the sender went on receiving
+        # position updates, and nothing it sent was read again.
+        conn = VanishedPeer()
+        monitor = LoopingMonitor()
+        real_flush = FCastSession.flush
+
+        def flush(session):
+            # The session's own sends while it is set up go through as usual.
+            # Only the loop's flush, from its second time round, fails.
+            if monitor.waits == 0:
+                return real_flush(session)
+            raise BufferError("Existing exports of data: object cannot be re-sized")
+
+        with mock.patch.object(xbmc, "Monitor", lambda: monitor), \
+             mock.patch.object(FCastSession, "flush", flush):
+            main.connection_handler(conn, ("192.168.1.9", 51000))
+
+        self.assertLess(monitor.waits, 20,
+                        "the flush never failed, so this tested nothing")
+        self.assertEqual(main.sessions, [])
+        self.assertTrue(conn.closed)
+
 
 class TestStayingOutOfATeardown(SenderLossTestCase):
     """A player asked to stop is not worth polling until it has."""

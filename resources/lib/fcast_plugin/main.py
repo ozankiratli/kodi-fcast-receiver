@@ -891,40 +891,45 @@ def connection_handler(conn: socket.socket, addr):
     # whether it still has a peer ends this too: a socket the kernel has timed
     # out, or output that has backed up because nothing is reading it, are both
     # ways for a sender to be gone that recv() will never report.
-    while not monitor.abortRequested() and session.is_connected:
-        try:
-            buff = conn.recv(FCAST_BUFFER_SIZE)
-            if not buff:
-                # A zero-length read on a non-blocking socket means the peer
-                # closed. Without this the thread spins until Kodi exits, and
-                # every reconnect leaks another one.
-                log("Client %s disconnected" % addr[0], xbmc.LOGINFO)
+    try:
+        while not monitor.abortRequested() and session.is_connected:
+            try:
+                buff = conn.recv(FCAST_BUFFER_SIZE)
+                if not buff:
+                    # A zero-length read on a non-blocking socket means the peer
+                    # closed. Without this the thread spins until Kodi exits, and
+                    # every reconnect leaks another one.
+                    log("Client %s disconnected" % addr[0], xbmc.LOGINFO)
+                    break
+                session.process_bytes(buff)
+            except BlockingIOError:
+                # Normal behavior. Prevents blocking
+                pass
+            except OSError as e:
+                # What the kernel says once it has given up on the peer, and what
+                # a reset connection looks like. Neither is a fault of ours.
+                log("Connection from %s lost: %s" % (addr[0], e), xbmc.LOGINFO)
                 break
-            session.process_bytes(buff)
-        except BlockingIOError:
-            # Normal behavior. Prevents blocking
-            pass
-        except OSError as e:
-            # What the kernel says once it has given up on the peer, and what
-            # a reset connection looks like. Neither is a fault of ours.
-            log("Connection from %s lost: %s" % (addr[0], e), xbmc.LOGINFO)
-            break
-        except Exception as e:
-            log(str(e), xbmc.LOGERROR)
-            break
+            except Exception as e:
+                log(str(e), xbmc.LOGERROR)
+                break
 
-        # Anything the socket would not take earlier goes out here. Without
-        # this, a packet held back by a full socket buffer would wait for the
-        # next one to be sent -- which on a session that has gone quiet never
-        # comes, and the peer is left with half a packet.
-        session.flush()
+            # Anything the socket would not take earlier goes out here. Without
+            # this, a packet held back by a full socket buffer would wait for the
+            # next one to be sent -- which on a session that has gone quiet never
+            # comes, and the peer is left with half a packet.
+            session.flush()
 
-        if monitor.waitForAbort(0.05):
-            break
-
-    on_sender_lost(session, addr[0])
-    log("Connection closed from %s" % addr[0], xbmc.LOGINFO)
-    notify("Connection closed from %s" % addr[0])
+            if monitor.waitForAbort(0.05):
+                break
+    except Exception as e:
+        log("Connection handler for %s failed: %s" % (addr[0], e), xbmc.LOGERROR)
+    finally:
+        # However the loop ends, the socket must not outlive its reader. Left
+        # open, the sender keeps getting updates and nothing it says is heard.
+        on_sender_lost(session, addr[0])
+        log("Connection closed from %s" % addr[0], xbmc.LOGINFO)
+        notify("Connection closed from %s" % addr[0])
 
 def main():
     global player, sessions, session_threads, player_thread, http_server

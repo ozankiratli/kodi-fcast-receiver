@@ -20,6 +20,7 @@ The receiver listens on TCP port `46899` and advertises itself over mDNS as `_fc
 
 * Kodi 21 (Omega) or newer
 * `inputstream.adaptive` 21.5.9 or newer, for HLS and DASH streams
+* On Linux, for discovery: Python's D-Bus binding, which the receiver uses to register with Avahi. On Raspberry Pi OS, Debian and Ubuntu, install it with `sudo apt install python3-dbus` and restart Kodi. LibreELEC and CoreELEC already ship what it needs. Without it the receiver still works, but senders have to be pointed at it by IP. It is the only package the add-on needs beyond Kodi itself and Python's standard library.
 
 **Tested senders**
 
@@ -102,7 +103,7 @@ Not implemented, and ignored rather than treated as errors: key events (`KeyDown
 * **One sender disconnecting can stop another sender's stream** — With two senders connected, if the first starts a stream, the second takes over with one of its own, and the first then closes its connection, the second's stream stops with it. The receiver acts on a sender's Stop whoever it came from, and senders send one as they disconnect. Reconnect and cast again. Recorded in `dev/KNOWNISSUES.md`.
 * **CastLab photo albums do not advance by themselves** — CastLab keeps its queue on the phone and sends one photo at a time, so each arrives as a single cast rather than as a playlist. **Picture duration** does not apply to those, by design: a photo cast on its own stays up until something dismisses it. Use CastLab's own autoplay, or a sender that sends a real playlist.
 * **The picture viewer covers the Kodi UI** — Kodi's picture viewer is a modal dialog and draws above everything, including Settings, so nothing else is reachable while a photo is on screen. This is Kodi's own behaviour; the official FCast receiver behaves the same way.
-* **Discovery needs Avahi** — All three discovery backends talk to Avahi, so the receiver only advertises itself on Linux. On Windows, macOS and Android it still works, but senders have to be pointed at it by IP.
+* **Discovery needs Avahi** — All three discovery backends talk to Avahi, so the receiver only advertises itself on Linux. On Windows, macOS and Android it still works, but senders have to be pointed at it by IP. On Raspberry Pi OS, Debian and Ubuntu it also needs `python3-dbus`, which a fresh install does not have; see Requirements above. Without it the machine still announces Kodi's own services, just not FCast.
 
 ## Development
 

@@ -95,6 +95,9 @@
   <p class="requirements">
     <strong>You need</strong> Kodi 21 (Omega) or newer, and
     <code>inputstream.adaptive</code> 21.5.9 or newer for HLS and DASH streams.
+    On Linux, senders find the box by themselves only with Python's D-Bus binding installed:
+    <code>sudo apt install python3-dbus</code> on Raspberry Pi OS, Debian and Ubuntu.
+    LibreELEC and CoreELEC already ship what it needs.
   </p>
 
   <p class="note">
@@ -273,6 +276,12 @@
       receiver works, but senders have to be pointed at it by IP address and port
       <code>46899</code>.
     </p>
+    <p>
+      On Raspberry Pi OS, Debian and Ubuntu, the receiver reaches Avahi through Python's D-Bus
+      binding, which a fresh install does not have. Without it the machine still announces Kodi's
+      own services, but not FCast. Install it, then restart Kodi:
+    </p>
+    <pre><code>sudo apt install python3-dbus</code></pre>
     <p>
       On Linux, check that the sender and the Kodi box are on the same network segment — many
       routers keep a guest network, or a wireless band with client isolation, away from the rest of

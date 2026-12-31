@@ -6,6 +6,17 @@ Each version's section here **is** its release notes: `dev/scripts/changelog-sec
 
 Kodi itself shows neither this file nor the release body. What it shows in the add-on's information dialog is the `<news>` element in `addon.xml`, which is written by hand for every release and gated by `dev/scripts/check-news.sh`.
 
+## [1.0.1] - 2026-12-31
+
+A threading related bug that causes broken streams is fixed.
+
+### Commits
+
+- (927bcd) Releasing update
+- (106056) Bug fix: threading errors leading to broken streams
+
+---
+
 ## [1.0.0] - 2026-09-20
 
 The first stable release, and the first to reach the add-on repository since 0.2.2-beta. Everything from the **0.9.9~pre** test build is in it — that build was this work, handed to testers early — together with the connection handling and the documentation below.
@@ -159,6 +170,7 @@ A test build for FCast protocol **v3**. Not published to the add-on repository: 
 - Fixed shared session listeners bug that could cause duplicate event handling with multiple connections
 - Recommended setting: enable Settings → Player → Videos → Sync playback to display for compatibility
 
+[1.0.1]: https://github.com/ozankiratli/kodi-fcast-receiver/releases/tag/v1.0.1
 [1.0.0]: https://github.com/ozankiratli/kodi-fcast-receiver/releases/tag/v1.0.0
 [0.9.9~pre]: https://github.com/ozankiratli/kodi-fcast-receiver/releases/tag/p0.9.9-pre
 [0.2.2-beta]: https://github.com/ozankiratli/kodi-fcast-receiver/releases/tag/v0.2.2-beta
